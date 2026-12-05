@@ -1,5 +1,5 @@
 
-# Contributing to ss-keel-cli
+# Contributing to ss-keel-mail
 
 The base contributing guide — workflow, commit conventions, PR guidelines, and community standards — lives in the [ss-community](https://github.com/slice-soft/ss-community/blob/main/CONTRIBUTING.md) repository. Read it first.
 
@@ -12,13 +12,14 @@ This document covers only what is specific to this repository.
 > Requirements
 >- Go 1.26+
 >- Git
+>- Docker (optional): [Mailpit](https://mailpit.axllent.org) to see real messages while you develop
 
 
-1. **create a repository using this template**: [Use this template](https://github.com/slice-soft/ss-keel-addon-template/generate)
-2. **Clone your repository**
+1. **Fork the repository**
+2. **Clone your fork**
    ```bash
-   git clone https://github.com/YOUR_USERNAME/REPO_NAME.git
-   cd REPO_NAME
+   git clone https://github.com/YOUR_USERNAME/ss-keel-mail.git
+   cd ss-keel-mail
    ```
 
 3. **Install dependencies**
@@ -42,3 +43,4 @@ go test -cover ./...
 
 ```
 
+Tests need no external service: SendGrid runs against `httptest` and SMTP against an in-process fake server.

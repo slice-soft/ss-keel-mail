@@ -1,36 +1,186 @@
 {
-  "name": "my-addon",
-  "version": "0.1.0",
-  "description": "Description of my addon",
-  "repo": "github.com/your-user/your-repo",
-  "steps": [
-    {
-      "type": "go_get",
-      "package": "github.com/your-user/your-repo"
+    "name": "ss-keel-mail",
+    "version": "1.0.0",
+    "description": "Email sending via SendGrid or SMTP — implements contracts.Mailer",
+    "repo": "github.com/slice-soft/ss-keel-mail",
+    "capabilities": [
+        "mail"
+    ],
+    "panel": {
+        "register": "mailer"
     },
-    {
-      "type": "property",
-      "key": "addon.example-key",
-      "example": "${ADDON_EXAMPLE_KEY:}",
-      "description": "Example runtime setting exposed through application.properties."
-    },
-    {
-      "type": "env",
-      "key": "ADDON_EXAMPLE_KEY",
-      "example": "",
-      "description": "Example environment variable consumed by application.properties."
-    },
-    {
-      "type": "create_provider_file",
-      "filename": "cmd/setup_my_addon.go",
-      "guard": "func setupMyAddon(",
-      "content": "package main\n\nimport (\n\t\"github.com/slice-soft/ss-keel-core/config\"\n\t\"github.com/slice-soft/ss-keel-core/core\"\n)\n\ntype myAddonConfig struct {\n\tExampleKey string `keel:\"addon.example-key\"`\n}\n\nfunc setupMyAddon(app *core.App) {\n\t_ = app\n\t_ = config.MustLoadConfig[myAddonConfig]()\n}\n"
-    },
-    {
-      "type": "main_code",
-      "anchor": "before_modules",
-      "guard": "setupMyAddon(",
-      "code": "setupMyAddon(app)"
-    }
-  ]
+    "steps": [
+        {
+            "type": "go_get",
+            "package": "github.com/slice-soft/ss-keel-mail"
+        },
+        {
+            "type": "property",
+            "key": "mail.provider",
+            "example": "${MAIL_PROVIDER:smtp}",
+            "description": "Mail provider: smtp or sendgrid."
+        },
+        {
+            "type": "property",
+            "key": "mail.from",
+            "example": "${MAIL_FROM:noreply@example.com}",
+            "description": "Default sender, e.g. \"Acme <noreply@acme.dev>\"."
+        },
+        {
+            "type": "property",
+            "key": "mail.reply-to",
+            "example": "${MAIL_REPLY_TO:}",
+            "description": "Default reply-to address. Optional."
+        },
+        {
+            "type": "property",
+            "key": "mail.timeout",
+            "example": "${MAIL_TIMEOUT:10s}",
+            "description": "Maximum time for each provider call."
+        },
+        {
+            "type": "property",
+            "key": "mail.disable-tracing",
+            "example": "false",
+            "description": "Turn off the OpenTelemetry span of each mail operation."
+        },
+        {
+            "type": "property",
+            "key": "mail.smtp.host",
+            "example": "${SMTP_HOST:localhost}",
+            "description": "SMTP server host. The default points at Mailpit."
+        },
+        {
+            "type": "property",
+            "key": "mail.smtp.port",
+            "example": "${SMTP_PORT:1025}",
+            "description": "SMTP server port. The default points at Mailpit."
+        },
+        {
+            "type": "property",
+            "key": "mail.smtp.username",
+            "example": "${SMTP_USERNAME:}",
+            "description": "SMTP username. Empty: no authentication."
+        },
+        {
+            "type": "property",
+            "key": "mail.smtp.password",
+            "example": "${SMTP_PASSWORD:}",
+            "description": "SMTP password."
+        },
+        {
+            "type": "property",
+            "key": "mail.smtp.tls",
+            "example": "${SMTP_TLS:auto}",
+            "description": "TLS mode: auto, starttls, tls or none."
+        },
+        {
+            "type": "property",
+            "key": "mail.sendgrid.api-key",
+            "example": "${SENDGRID_API_KEY:}",
+            "description": "SendGrid API key (mail.provider=sendgrid)."
+        },
+        {
+            "type": "property",
+            "key": "mail.sendgrid.region",
+            "example": "${SENDGRID_REGION:global}",
+            "description": "SendGrid region: global or eu."
+        },
+        {
+            "type": "property",
+            "key": "mail.sendgrid.sandbox",
+            "example": "${SENDGRID_SANDBOX:false}",
+            "description": "Validate SendGrid requests without delivering them."
+        },
+        {
+            "type": "env",
+            "key": "MAIL_PROVIDER",
+            "example": "smtp",
+            "description": "Mail provider: smtp (Mailpit locally, any SMTP server) or sendgrid."
+        },
+        {
+            "type": "env",
+            "key": "MAIL_FROM",
+            "example": "noreply@example.com",
+            "description": "Default sender, e.g. \"Acme <noreply@acme.dev>\". Use a domain verified in your provider."
+        },
+        {
+            "type": "env",
+            "key": "MAIL_REPLY_TO",
+            "example": "",
+            "description": "Default reply-to address. Optional."
+        },
+        {
+            "type": "env",
+            "key": "MAIL_TIMEOUT",
+            "example": "10s",
+            "description": "Maximum time for each provider call (Go duration)."
+        },
+        {
+            "type": "env",
+            "key": "SMTP_HOST",
+            "example": "localhost",
+            "description": "SMTP server host. localhost:1025 is Mailpit."
+        },
+        {
+            "type": "env",
+            "key": "SMTP_PORT",
+            "example": "1025",
+            "description": "SMTP server port."
+        },
+        {
+            "type": "env",
+            "key": "SMTP_USERNAME",
+            "example": "",
+            "description": "SMTP username. Empty: no authentication."
+        },
+        {
+            "type": "env",
+            "key": "SMTP_PASSWORD",
+            "example": "",
+            "description": "SMTP password.",
+            "secret": true
+        },
+        {
+            "type": "env",
+            "key": "SMTP_TLS",
+            "example": "auto",
+            "description": "TLS mode: auto, starttls, tls or none. auto requires STARTTLS when sending credentials to a remote host."
+        },
+        {
+            "type": "env",
+            "key": "SENDGRID_API_KEY",
+            "example": "",
+            "description": "SendGrid API key, used when MAIL_PROVIDER=sendgrid.",
+            "secret": true
+        },
+        {
+            "type": "env",
+            "key": "SENDGRID_REGION",
+            "example": "global",
+            "description": "SendGrid region: global or eu (EU subusers)."
+        },
+        {
+            "type": "env",
+            "key": "SENDGRID_SANDBOX",
+            "example": "false",
+            "description": "true validates SendGrid requests without delivering them."
+        },
+        {
+            "type": "create_provider_file",
+            "filename": "cmd/setup_mail.go",
+            "guard": "func setupMail(",
+            "content": "package main\n\nimport (\n\t\"github.com/slice-soft/ss-keel-core/config\"\n\t\"github.com/slice-soft/ss-keel-core/contracts\"\n\t\"github.com/slice-soft/ss-keel-core/core\"\n\tssmail \"github.com/slice-soft/ss-keel-mail/mail\"\n)\n\n// setupMail creates the mailer selected by mail.provider (smtp or sendgrid).\n// Pass it to your modules as a contracts.Mailer:\n//\n//\tres, err := mailer.Send(ctx, contracts.Mail{To: []string{\"ana@example.com\"}, Subject: \"Hi\", TextBody: \"Hello\"})\n//\n// SendGrid also implements contracts.TemplateMailer and\n// contracts.ScheduledMailer; detect them with a type assertion.\nfunc setupMail(app *core.App, log contracts.Logger) ssmail.Transport {\n\tmailConfig := config.MustLoadConfig[ssmail.Config]()\n\tmailConfig.Logger = log\n\n\tmailer, err := ssmail.New(mailConfig)\n\tif err != nil {\n\t\tlog.Error(\"failed to initialize mail: %v\", err)\n\t}\n\treturn mailer\n}\n"
+        },
+        {
+            "type": "main_code",
+            "anchor": "before_modules",
+            "guard": "setupMail(",
+            "code": "mailer := setupMail(app, appLogger)\n_ = mailer"
+        },
+        {
+            "type": "note",
+            "message": "Mail is ready (SMTP to Mailpit by default). Run Mailpit and open its inbox:\n\n  docker run -d -p 1025:1025 -p 8025:8025 axllent/mailpit\n  open http://localhost:8025\n\nSend from a module that receives mailer as a contracts.Mailer:\n\n  mailer.Send(ctx, contracts.Mail{To: []string{\"ana@example.com\"}, Subject: \"Hi\", TextBody: \"Hello\"})\n\nSendGrid: set MAIL_PROVIDER=sendgrid and SENDGRID_API_KEY, and MAIL_FROM to a verified sender."
+        }
+    ]
 }

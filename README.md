@@ -1,149 +1,150 @@
 <img src="https://cdn.slicesoft.dev/boat.svg" width="400" />
 
-# ss-keel-addon-template
-Base template for building Keel addons with a ready `keel-addon.json` contract, CI/CD scaffolding, and release automation.
+# ss-keel-mail
+Official mail addon for Keel — SendGrid and SMTP adapters for contracts.Mailer.
 
-[![Template Repo](https://img.shields.io/badge/Template-ss--keel--addon--template-0A7F5A)](https://github.com/slice-soft/ss-keel-addon-template)
-[![Use this template](https://img.shields.io/badge/GitHub-Use%20this%20template-1f6feb)](https://github.com/slice-soft/ss-keel-addon-template/generate)
+[![CI](https://github.com/slice-soft/ss-keel-mail/actions/workflows/ci.yml/badge.svg)](https://github.com/slice-soft/ss-keel-mail/actions)
+[![Release](https://img.shields.io/github/v/release/slice-soft/ss-keel-mail)](https://github.com/slice-soft/ss-keel-mail/releases)
 ![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)
+[![Go Report Card](https://goreportcard.com/badge/github.com/slice-soft/ss-keel-mail)](https://goreportcard.com/report/github.com/slice-soft/ss-keel-mail)
+[![Go Reference](https://pkg.go.dev/badge/github.com/slice-soft/ss-keel-mail.svg)](https://pkg.go.dev/github.com/slice-soft/ss-keel-mail)
 ![License](https://img.shields.io/badge/License-MIT-green)
 ![Made in Colombia](https://img.shields.io/badge/Made%20in-Colombia-FCD116?labelColor=003893)
 
 
-This repository is a **base template** for building **Keel Framework** addons.
-It helps developers and companies quickly create functional addons with CI/CD, testing, and automated releases.
-It also serves as a reference for the `keel-addon.json` contract used by the CLI to download and integrate addons into Keel projects.
+## Email for Keel
+
+`ss-keel-mail` sends email from a [Keel](https://keel-go.dev) project through **SendGrid** or any **SMTP** server.
+It is an adapter, not a mail service: deliverability, sender reputation, SPF/DKIM/DMARC and bounces stay with your provider. Your code depends on `contracts.Mailer` from `ss-keel-core`, and the provider is configuration.
+
+| | `Send` | `SendTemplate` | `Schedule` / `Cancel` |
+|---|---|---|---|
+| **SendGrid** | ✅ | ✅ dynamic templates | ✅ up to 72 h ahead |
+| **SMTP** (Mailpit, Gmail, any relay) | ✅ | — | — |
 
 ---
 
-## 🚀 Template structure
-
-```
-ss-keel-addon-template/
-├── .github/workflows/
-│   ├── ci.yml            # go vet + tests on every PR
-│   └── release.yml       # release-please + Go proxy check on main
-├── myaddon/              # Addon code: rename the package and the MyAddon type
-│   ├── addon.go
-│   └── addon_test.go
-├── .gitignore
-├── .release-please-manifest.json
-├── release-please-config.json
-├── CONTRIBUTING.md       # Contribution guide
-├── keel-addon.json       # Addon contract for the CLI
-├── LICENSE
-├── README.md
-└── go.mod
-```
-
----
-
-## 🛠️ Create a new addon
-
-Recommended option (GitHub Template):
-
-1. Open this repository on GitHub.
-2. Click **Use this template**.
-3. Create your new repository from this template.
-4. Clone your new repository locally.
-
-Alternative option (manual clone):
+## 🚀 Installation
 
 ```bash
-# Clone the template into a new project
-git clone https://github.com/slice-soft/ss-keel-addon-template.git my-addon
-cd my-addon
-
-# Delete the existing git history
-rm -rf .git
-
-# Initialize a new git repository
-git init
-
-# Update the Go module path
-go mod edit -module github.com/my-company/my-addon
-go mod tidy
+keel add mail
 ```
 
-> `my-addon` is now ready to be developed and registered in Keel.
+The Keel CLI will:
+1. Add `github.com/slice-soft/ss-keel-mail` as a dependency.
+2. Create `cmd/setup_mail.go` and inject `mailer := setupMail(app, appLogger)` into `cmd/main.go`.
+3. Add `mail.*` properties to `application.properties` and `MAIL_*`, `SMTP_*` and `SENDGRID_*` examples to `.env` and `.env.example`.
+4. With DevPanel installed, register `mailer` with the panel.
 
-Edit `keel-addon.json` with your addon's real values (`name`, `repo`, `version`, `steps`, etc.).
-
----
-
-## ⚡️ Keel integration
-
-* Place your addon logic in `myaddon/` (rename it). `MyAddon` already implements `contracts.Addon`, `contracts.Debuggable` and `contracts.Manifestable`, and shows how to stream events to DevPanel.
-* Define metadata in `keel-addon.json`. This file is the contract the Keel CLI validates to install and integrate the addon.
-
-See [`keel-addon.json`](./keel-addon.json) for a complete, working example: a `go_get`, a property, an env var, a generated `cmd/setup_my_addon.go` and the line injected into `cmd/main.go`.
-
-* The Keel CLI uses this file to:
-  * Resolve the module to download (`repo`).
-  * Validate that the addon matches the expected format.
-  * Execute `steps` to integrate changes automatically across `application.properties`, `.env`, and `cmd/main.go`.
-* Prefer `config.MustLoadConfig[T]` in generated provider files so addon runtime config comes from `application.properties` with env overrides, instead of reading individual keys manually.
-
----
-
-## 🧭 `keel add` flow in the ecosystem
-
-The CLI supports two installation paths:
-
-1. **Official or verified addons**
+The defaults send over SMTP to [Mailpit](https://mailpit.axllent.org) on `localhost:1025`, so a new project sends mail without an account:
 
 ```bash
-keel add gorm
+docker run -d -p 1025:1025 -p 8025:8025 axllent/mailpit
+# inbox: http://localhost:8025
 ```
-
-* `gorm` is interpreted as an alias.
-* The CLI checks the `ss-keel-addons` alias repository.
-* If the alias exists, it gets the addon URL, downloads it, and validates its `keel-addon.json`.
-* Then it executes the defined `steps` to integrate it automatically into the project.
-
-2. **Unofficial addons or addons not verified by SliceSoft/community**
-
-```bash
-keel add github.com/user/repo
-```
-
-* The CLI uses the provided repository directly.
-* It downloads the module and validates its `keel-addon.json`.
-* If validation passes, it applies the automatic integration steps the same way as official addons.
 
 ---
 
-## 📚 Alias library: `ss-keel-addons`
+## ⚙️ Configuration
 
-`ss-keel-addons` works as an alias catalog/library for addons.
+| Property | Env var | Default | |
+|---|---|---|---|
+| `mail.provider` | `MAIL_PROVIDER` | `smtp` | `smtp` or `sendgrid` |
+| `mail.from` | `MAIL_FROM` | `noreply@example.com` | Default sender, `Acme <noreply@acme.dev>` |
+| `mail.reply-to` | `MAIL_REPLY_TO` | — | Default reply-to |
+| `mail.timeout` | `MAIL_TIMEOUT` | `10s` | Cap for each provider call |
+| `mail.disable-tracing` | — | `false` | No OpenTelemetry span per operation |
+| `mail.smtp.host` | `SMTP_HOST` | `localhost` | |
+| `mail.smtp.port` | `SMTP_PORT` | `1025` | |
+| `mail.smtp.username` | `SMTP_USERNAME` | — | Empty: no authentication |
+| `mail.smtp.password` | `SMTP_PASSWORD` | — | Secret |
+| `mail.smtp.tls` | `SMTP_TLS` | `auto` | `auto`, `starttls`, `tls` (port 465) or `none` |
+| `mail.sendgrid.api-key` | `SENDGRID_API_KEY` | — | Secret, required with `sendgrid` |
+| `mail.sendgrid.region` | `SENDGRID_REGION` | `global` | `eu` for EU subusers |
+| `mail.sendgrid.sandbox` | `SENDGRID_SANDBOX` | `false` | Validate without delivering |
 
-* Stores the relationship `alias -> repository URL`.
-* Lets the CLI verify whether an alias exists before installing.
-* Centralizes official or community-verified addons.
-* Acts as the entry point for pre-validation before the automatic download and integration process.
+`mail.smtp.tls=auto` uses STARTTLS when the server offers it, and requires it when credentials go to a host other than localhost, so a password never travels in clear text.
+
+`New` fails at startup on an unknown provider, a missing or invalid `mail.from`, a SendGrid provider without an API key, or an unknown TLS mode or region.
+
+In code:
+
+```go
+mailer, err := ssmail.New(ssmail.Config{
+    Provider: ssmail.ProviderSendGrid,
+    From:     "Acme <noreply@acme.dev>",
+    SendGrid: ssmail.SendGridConfig{APIKey: os.Getenv("SENDGRID_API_KEY")},
+    Logger:   appLogger,
+})
+```
+
+---
+
+## ✉️ Sending
+
+Pass `mailer` to your modules as a `contracts.Mailer`:
+
+```go
+res, err := mailer.Send(ctx, contracts.Mail{
+    To:       []string{"Ana <ana@example.com>"},
+    Subject:  "Reset your password",
+    TextBody: "Your code is 123456",
+    HTMLBody: "<p>Your code is <b>123456</b></p>",
+    Attachments: []contracts.MailAttachment{
+        {Filename: "invoice.pdf", ContentType: "application/pdf", Data: pdf},
+    },
+    Tags:     []string{"password-reset"},          // SendGrid categories
+    Metadata: map[string]string{"user_id": "u1"},  // SendGrid custom_args
+})
+// res.ID is the provider's message ID
+```
+
+A message without recipients, or with an invalid address, fails before the provider is called. Every provider error is returned to the caller.
+
+### Templates and scheduling (SendGrid)
+
+`New` returns the provider's own type, so optional capabilities are found with a type assertion:
+
+```go
+if t, ok := mailer.(contracts.TemplateMailer); ok {
+    _, err = t.SendTemplate(ctx, contracts.TemplateMail{
+        To:         []string{"ana@example.com"},
+        TemplateID: "d-1234567890abcdef",
+        Data:       map[string]any{"name": "Ana"},
+    })
+}
+
+if s, ok := mailer.(contracts.ScheduledMailer); ok {
+    res, err := s.Schedule(ctx, msg, time.Now().Add(2*time.Hour))
+    // later, at least 10 minutes before the send time:
+    err = s.Cancel(ctx, res.ScheduleID)
+}
+```
+
+SMTP does not implement them, so a scheduled message never goes out immediately by mistake. SendGrid accepts `at` up to 72 hours ahead and refuses to cancel within 10 minutes of the send time.
+
+---
+
+## 🔭 Tracing, logs and DevPanel
+
+Each operation records an OpenTelemetry span `mail send` (`send_template`, `schedule`, `cancel`, …) with the provider, the operation, the number of recipients and the message ID. Spans and logs never include addresses, subject or body: logs are kept and shipped in production. Failures log with `Warn`, successes with `Debug`.
+
+With DevPanel installed, each operation appears in the Addons tab with its recipients and subject (never the body).
 
 ---
 
 ## 🤚 CI/CD and releases
 
-Both workflows are live and use the shared [ss-pipeline](https://github.com/slice-soft/ss-pipeline) jobs:
-
-* `.github/workflows/ci.yml` runs `go vet` and the tests on every pull request.
-* `.github/workflows/release.yml` runs release-please on `main` and checks that the
-  new version is reachable through the Go module proxy. It derives the module path
-  from the repository name and is skipped in the template itself, so a repository
-  created from it releases without editing the file.
-
-Use [Conventional Commits](https://www.conventionalcommits.org/) so release-please can
-compute the next version.
+- **CI** runs on every pull request targeting `main` via `.github/workflows/ci.yml`.
+- **Releases** are created automatically on merge to `main` via `.github/workflows/release.yml` using Release Please.
 
 ---
 
 ## 💡 Recommendations
 
-* Keep your addons independent and modular.
-* Use Keel events and guards to extend functionality without touching the core.
-* Document each addon in its own project README.
+* Use Mailpit locally and in CI; switch to SendGrid with `MAIL_PROVIDER=sendgrid` per environment, without code changes.
+* Set `MAIL_FROM` to a sender verified in your provider, or SendGrid rejects the message.
+* Send from a background job when the request should not wait for the provider, and pass the job's `ctx` so shutdown can cancel it.
 
 ---
 
@@ -170,7 +171,7 @@ MIT License - see [LICENSE](LICENSE) for details.
 ## Links
 
 - Website: [keel-go.dev](https://keel-go.dev)
-- GitHub: [github.com/slice-soft/ss-keel-addon-template](https://github.com/slice-soft/ss-keel-addon-template)
+- GitHub: [github.com/slice-soft/ss-keel-mail](https://github.com/slice-soft/ss-keel-mail)
 - Documentation: [docs.keel-go.dev](https://docs.keel-go.dev)
 
 ---
