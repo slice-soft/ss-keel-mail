@@ -100,6 +100,9 @@ func (s *SendGrid) send(ctx context.Context, op string, p sgPayload, to, cc, bcc
 	if err != nil {
 		return contracts.SendResult{}, err
 	}
+	if err := checkHeaders(p.Headers, p.CustomArgs); err != nil {
+		return contracts.SendResult{}, err
+	}
 	if !at.IsZero() {
 		if err := checkScheduleTime(at); err != nil {
 			return contracts.SendResult{}, err

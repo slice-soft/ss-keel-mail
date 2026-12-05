@@ -2,6 +2,8 @@ package mail
 
 import (
 	"context"
+	"errors"
+	"regexp"
 	"time"
 
 	"github.com/slice-soft/ss-keel-core/contracts"
@@ -74,8 +76,9 @@ func (o *observer) do(ctx context.Context, op string, info opInfo, fn func(ctx c
 			span.SetAttributes(attribute.String("mail.schedule_id", res.ScheduleID))
 		}
 		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, err.Error())
+			safe := redact(err.Error())
+			span.RecordError(errors.New(safe))
+			span.SetStatus(codes.Error, safe)
 		}
 		span.End()
 	}
@@ -91,7 +94,7 @@ func (o *observer) log(op string, info opInfo, res contracts.SendResult, err err
 	}
 	// No addresses or subject: logs are kept and shipped in production.
 	if err != nil {
-		o.cfg.Logger.Warn("mail: %s via %s failed (%d recipients, %s): %v", op, o.provider, len(info.Recipients), elapsed.Round(time.Millisecond), err)
+		o.cfg.Logger.Warn("mail: %s via %s failed (%d recipients, %s): %s", op, o.provider, len(info.Recipients), elapsed.Round(time.Millisecond), redact(err.Error()))
 		return
 	}
 	o.cfg.Logger.Debug("mail: %s via %s ok (%d recipients, id=%s, %s)", op, o.provider, len(info.Recipients), res.ID, elapsed.Round(time.Millisecond))
@@ -129,3 +132,11 @@ func (o *observer) emit(op string, info opInfo, res contracts.SendResult, err er
 	default: // panel not draining: drop rather than block a send
 	}
 }
+
+// emailLike matches anything shaped like an address, including the ones
+// inside "<...>" that SMTP servers and go-mail put into error text.
+var emailLike = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+`)
+
+// redact removes addresses from error text bound for spans and logs, which
+// are kept and shipped in production. The caller still gets the full error.
+func redact(s string) string { return emailLike.ReplaceAllString(s, "[redacted]") }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	gomail "github.com/wneessen/go-mail"
 
@@ -79,28 +80,47 @@ func (s *SMTP) Send(ctx context.Context, m contracts.Mail) (contracts.SendResult
 	if err != nil {
 		return contracts.SendResult{}, err
 	}
+	if err := checkHeaders(m.Headers, m.Metadata); err != nil {
+		return contracts.SendResult{}, err
+	}
 	msg, id, err := s.buildMessage(m)
 	if err != nil {
 		return contracts.SendResult{}, err
 	}
 	info := opInfo{Recipients: rcpts, Subject: m.Subject, Attachments: attachmentNames(m.Attachments)}
 	return s.obs.do(ctx, opSend, info, func(ctx context.Context) (contracts.SendResult, error) {
-		client, err := s.client()
+		// go-mail uses ctx only to dial; each later SMTP command is bounded
+		// by the client timeout. Use what is left of ctx (the caller's
+		// deadline or mail.timeout, whichever comes first) and close the
+		// connection when ctx ends, so a stalled server cannot outlive it.
+		timeout := s.cfg.Timeout
+		if dl, ok := ctx.Deadline(); ok {
+			timeout = time.Until(dl)
+		}
+		if timeout <= 0 {
+			return contracts.SendResult{}, ctx.Err()
+		}
+		client, err := s.client(timeout)
 		if err != nil {
 			return contracts.SendResult{}, err
 		}
+		stop := context.AfterFunc(ctx, func() { _ = client.Close() })
+		defer stop()
 		if err := client.DialAndSendWithContext(ctx, msg); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return contracts.SendResult{}, fmt.Errorf("ss-keel-mail: smtp %s:%d: %w", s.cfg.SMTP.Host, s.cfg.SMTP.Port, ctxErr)
+			}
 			return contracts.SendResult{}, fmt.Errorf("ss-keel-mail: smtp %s:%d: %w", s.cfg.SMTP.Host, s.cfg.SMTP.Port, err)
 		}
 		return contracts.SendResult{ID: id}, nil
 	})
 }
 
-func (s *SMTP) client() (*gomail.Client, error) {
+func (s *SMTP) client(timeout time.Duration) (*gomail.Client, error) {
 	c := s.cfg.SMTP
 	opts := []gomail.Option{
 		gomail.WithPort(c.Port),
-		gomail.WithTimeout(s.cfg.Timeout),
+		gomail.WithTimeout(timeout),
 	}
 	switch tlsPolicy(c) {
 	case tlsRequired:

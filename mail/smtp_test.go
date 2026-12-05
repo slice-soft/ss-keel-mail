@@ -21,6 +21,11 @@ type fakeSMTP struct {
 	conns int
 	rcpts []string
 	data  []string
+
+	// rcptReply, when set, answers RCPT TO instead of "250 ok".
+	rcptReply string
+	// stallOnMail makes the server stop answering after MAIL FROM.
+	stallOnMail bool
 }
 
 func startFakeSMTP(t *testing.T) *fakeSMTP {
@@ -70,11 +75,19 @@ func (s *fakeSMTP) serve(c net.Conn) {
 			w("250-fake")
 			w("250 8BITMIME")
 		case strings.HasPrefix(cmd, "MAIL FROM"):
+			if s.stallOnMail {
+				_, _ = r.ReadString('\n') // block until the client gives up
+				return
+			}
 			w("250 ok")
 		case strings.HasPrefix(cmd, "RCPT TO"):
 			s.mu.Lock()
 			s.rcpts = append(s.rcpts, strings.TrimSpace(line[len("RCPT TO:"):]))
 			s.mu.Unlock()
+			if s.rcptReply != "" {
+				w(s.rcptReply)
+				continue
+			}
 			w("250 ok")
 		case cmd == "DATA":
 			w("354 go ahead")
@@ -261,5 +274,88 @@ func TestNewSMTP_RejectsInvalidConfig(t *testing.T) {
 	}
 	if _, err := NewSMTP(Config{From: "a@acme.dev", SMTP: SMTPConfig{Port: 70000}}); err == nil {
 		t.Fatal("expected an error for an invalid port " + strconv.Itoa(70000))
+	}
+}
+
+func TestSMTPSend_RejectsUnsafeHeaderNames(t *testing.T) {
+	cases := []contracts.Mail{
+		{Headers: map[string]string{"X-Evil\r\nBcc: victim@evil.com\r\nX-A": "v"}},
+		{Headers: map[string]string{"From": "spoof@evil.com"}},
+		{Headers: map[string]string{"content-type": "text/plain"}},
+		{Headers: map[string]string{"X Space": "v"}},
+		{Metadata: map[string]string{"a b:c": "v"}},
+		{Metadata: map[string]string{"k\r\n": "v"}},
+	}
+	for _, m := range cases {
+		srv := startFakeSMTP(t)
+		s := newTestSMTP(t, srv)
+		m.To, m.Subject, m.TextBody = []string{"a@example.com"}, "s", "t"
+		if _, err := s.Send(context.Background(), m); err == nil {
+			t.Fatalf("Send(headers=%q metadata=%q) = nil error", m.Headers, m.Metadata)
+		}
+		if conns, _, _ := srv.snapshot(); conns != 0 {
+			t.Fatalf("server got %d connections for an unsafe header", conns)
+		}
+	}
+}
+
+func TestSMTPSend_CallerDeadlineCutsStalledServer(t *testing.T) {
+	srv := startFakeSMTP(t)
+	srv.stallOnMail = true
+	s, err := NewSMTP(Config{
+		From:    "noreply@acme.dev",
+		Timeout: 3 * time.Second,
+		SMTP:    SMTPConfig{Host: "127.0.0.1", Port: srv.port(), TLS: TLSNone},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := s.Send(ctx, contracts.Mail{To: []string{"a@example.com"}, Subject: "s", TextBody: "t"}); err == nil {
+		t.Fatal("expected an error from a stalled server")
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Fatalf("took %s; the caller's 150ms deadline was ignored", took)
+	}
+}
+
+func TestSMTPSend_RejectedRecipientKeepsAddressOutOfLogsAndSpans(t *testing.T) {
+	exp := withSpans(t)
+	srv := startFakeSMTP(t)
+	srv.rcptReply = "550 5.1.1 <secret.person@victim.dev>: Recipient address rejected"
+	log := &fakeLogger{}
+	s, err := NewSMTP(Config{
+		From:   "noreply@acme.dev",
+		Logger: log,
+		SMTP:   SMTPConfig{Host: "127.0.0.1", Port: srv.port(), TLS: TLSNone},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Send(context.Background(), contracts.Mail{To: []string{"secret.person@victim.dev"}, Subject: "s", TextBody: "t"})
+	if err == nil {
+		t.Fatal("expected an error for a rejected recipient")
+	}
+	if !strings.Contains(err.Error(), "550") {
+		t.Fatalf("caller error lost the reply: %v", err)
+	}
+	for _, l := range log.all() {
+		if strings.Contains(l.msg, "victim.dev") {
+			t.Fatalf("log leaks the recipient: %q", l.msg)
+		}
+	}
+	for _, sp := range exp.GetSpans() {
+		if strings.Contains(sp.Status.Description, "victim.dev") {
+			t.Fatalf("span status leaks the recipient: %q", sp.Status.Description)
+		}
+		for _, ev := range sp.Events {
+			for _, a := range ev.Attributes {
+				if strings.Contains(a.Value.Emit(), "victim.dev") {
+					t.Fatalf("span event leaks the recipient: %q", a.Value.Emit())
+				}
+			}
+		}
 	}
 }

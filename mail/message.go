@@ -3,6 +3,7 @@ package mail
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/slice-soft/ss-keel-core/contracts"
 )
@@ -55,4 +56,47 @@ func orDefault(v, def string) string {
 		return def
 	}
 	return v
+}
+
+// reservedHeaders are set by the transport from the Mail fields; a custom
+// header with one of these names would duplicate or override them.
+var reservedHeaders = map[string]bool{
+	"from": true, "to": true, "cc": true, "bcc": true, "reply-to": true,
+	"subject": true, "message-id": true, "date": true, "mime-version": true,
+	"sender": true, "return-path": true,
+}
+
+// checkHeaders rejects header and metadata names that are not RFC 5322
+// field names (printable ASCII without ':' or spaces), and custom headers
+// that would override the ones built from the Mail fields. A name with CR or
+// LF would otherwise inject headers or body content into an SMTP message.
+func checkHeaders(headers, metadata map[string]string) error {
+	for k := range headers {
+		if !validFieldName(k) {
+			return fmt.Errorf("ss-keel-mail: invalid header name %q", k)
+		}
+		lk := strings.ToLower(k)
+		if reservedHeaders[lk] || strings.HasPrefix(lk, "content-") {
+			return fmt.Errorf("ss-keel-mail: header %q is set from the Mail fields and cannot be overridden", k)
+		}
+	}
+	for k := range metadata {
+		if !validFieldName(k) {
+			return fmt.Errorf("ss-keel-mail: invalid metadata key %q", k)
+		}
+	}
+	return nil
+}
+
+func validFieldName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if c < 33 || c > 126 || c == ':' {
+			return false
+		}
+	}
+	return true
 }
