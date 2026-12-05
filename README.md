@@ -99,7 +99,7 @@ res, err := mailer.Send(ctx, contracts.Mail{
 // res.ID is the provider's message ID
 ```
 
-A message without recipients, or with an invalid address, fails before the provider is called. Every provider error is returned to the caller.
+A message without recipients, or with an invalid address, fails before the provider is called. Every provider error is returned to the caller. `Headers` cannot override the headers built from the message (`From`, `To`, `Subject`, `Content-*`, …), and header and `Metadata` names must be plain field names (printable ASCII, no spaces or `:`), so user data cannot inject headers.
 
 ### Templates and scheduling (SendGrid)
 
