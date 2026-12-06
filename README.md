@@ -157,7 +157,7 @@ The base workflow, commit conventions, and community standards live in [ss-commu
 
 - 💬 **Questions and chat:** [SliceSoft Discord](https://discord.gg/JTTXyX5cEQ), channel `#help`
 - 🐛 **Bugs, ideas and proposals:** [open an issue](https://github.com/slice-soft/ss-keel-mail/issues/new/choose)
-- 📜 **Governance** (shared by every SliceSoft project):
+- 📜 **Governance:** the rules for every SliceSoft project live in [ss-community](https://github.com/slice-soft/ss-community). Key documents:
 
 | Document | |
 |---|---|
